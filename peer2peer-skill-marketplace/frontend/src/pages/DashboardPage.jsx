@@ -11,8 +11,11 @@ const DashboardPage = () => {
 
     useEffect(() => { sessionService.getUserSessions().then((data) => setSessions(Array.isArray(data) ? data : [])); }, []);
 
-    const upcomingSessions = sessions.filter((s) => s.status === "upcoming");
+    const upcomingSessions = sessions.filter((s) => ["pending", "confirmed"].includes(s.status));
     const completedSessions = sessions.filter((s) => s.status === "completed");
+
+    const formatSessDate = (d) => new Date(d).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+    const formatSessTime = (d) => new Date(d).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" });
 
     return (
         <div className="page-container py-10 animate-fade-in">
@@ -53,15 +56,19 @@ const DashboardPage = () => {
                         ) : (
                             <div className="space-y-3">
                                 {upcomingSessions.map((sess) => (
-                                    <div key={sess.id} className="flex items-center gap-4 p-4 rounded-2xl bg-primary-50 border border-primary-100">
-                                        <div className="w-10 h-10 rounded-xl bg-primary-500 flex items-center justify-center text-white font-bold text-sm flex-shrink-0">
-                                            {sess.tutor.name.slice(0, 1)}
+                                    <div key={sess._id} className={`flex items-center gap-4 p-4 rounded-2xl border ${sess.status === "confirmed" ? "bg-primary-50 border-primary-100" : "bg-orange-50/50 border-orange-100"}`}>
+                                        <div className={`w-10 h-10 rounded-xl flex items-center justify-center text-white font-bold text-sm flex-shrink-0 ${sess.status === "confirmed" ? "bg-primary-500" : "bg-orange-400"}`}>
+                                            {(sess.tutor.name || "T").slice(0, 1)}
                                         </div>
                                         <div className="flex-1 min-w-0">
-                                            <p className="font-semibold text-gray-900">{sess.topic}</p>
-                                            <p className="text-sm text-gray-500">with {sess.tutor.name} · {sess.date} at {sess.time}</p>
+                                            <p className="font-semibold text-gray-900">{sess.title || sess.skill}</p>
+                                            <p className="text-sm text-gray-500">
+                                                with {sess.tutor.name} · {formatSessDate(sess.scheduledAt)} at {formatSessTime(sess.scheduledAt)}
+                                            </p>
                                         </div>
-                                        <span className="badge bg-primary-100 text-primary-700">Upcoming</span>
+                                        <span className={`badge ${sess.status === "confirmed" ? "bg-primary-100 text-primary-700" : "bg-orange-100 text-orange-700 animate-pulse"}`}>
+                                            {sess.status === "confirmed" ? "Confirmed" : "Pending Approval"}
+                                        </span>
                                     </div>
                                 ))}
                             </div>
@@ -74,17 +81,17 @@ const DashboardPage = () => {
                             <h2 className="text-lg font-bold text-gray-900 mb-6">Past Sessions</h2>
                             <div className="space-y-3">
                                 {completedSessions.map((sess) => (
-                                    <div key={sess.id} className="flex items-center gap-4 p-4 rounded-2xl bg-gray-50">
+                                    <div key={sess._id} className="flex items-center gap-4 p-4 rounded-2xl bg-gray-50">
                                         <div className="w-10 h-10 rounded-xl bg-emerald-500 flex items-center justify-center text-white font-bold text-sm flex-shrink-0">
-                                            {sess.tutor.name.slice(0, 1)}
+                                            {(sess.tutor.name || "T").slice(0, 1)}
                                         </div>
                                         <div className="flex-1 min-w-0">
-                                            <p className="font-semibold text-gray-900">{sess.topic}</p>
-                                            <p className="text-sm text-gray-500">with {sess.tutor.name} · {sess.date}</p>
+                                            <p className="font-semibold text-gray-900">{sess.title || sess.skill}</p>
+                                            <p className="text-sm text-gray-500">with {sess.tutor.name} · {formatSessDate(sess.scheduledAt)}</p>
                                         </div>
                                         <div className="flex items-center gap-2">
                                             <span className="badge bg-emerald-100 text-emerald-700">Completed</span>
-                                            <Link to={`/tutors/${sess.tutor.id}`} className="btn-ghost text-xs py-1.5">Book Again</Link>
+                                            <Link to={`/tutors/${sess.tutor._id}`} className="btn-ghost text-xs py-1.5">Book Again</Link>
                                         </div>
                                     </div>
                                 ))}

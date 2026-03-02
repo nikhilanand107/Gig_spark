@@ -20,6 +20,7 @@ const paymentRoutes = require("./routes/paymentRoutes");
 const skillRequestRoutes = require("./routes/skillRequestRoutes");
 const ratingRoutes = require("./routes/ratingRoutes");
 const chatRoutes = require("./routes/chatRoutes");
+const notificationRoutes = require("./routes/notificationRoutes");
 
 // Connect Database
 connectDB();
@@ -89,6 +90,7 @@ app.use("/api/payments", paymentRoutes);
 app.use("/api/skill-requests", skillRequestRoutes);
 app.use("/api/ratings", ratingRoutes);
 app.use("/api/chat", chatRoutes);
+app.use("/api/notifications", notificationRoutes);
 
 // ─── 404 Handler ─────────────────────────────────────────────────────────────
 app.use((req, res) => {

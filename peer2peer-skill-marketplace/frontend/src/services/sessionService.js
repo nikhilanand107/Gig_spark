@@ -83,22 +83,35 @@ const sessionService = {
             const { data } = await api.get(`/tutors/${id}`);
             // backend returns { success, data: { tutor: {...}, videos: [...] } }
             const t = data?.data?.tutor || data?.data;
+            const videos = data?.data?.videos || [];
+
             if (!t) return null;
+
             return {
-                id: t._id,
-                _id: t._id,
-                name: t.name,
-                avatar: t.avatar || null,
-                skill: Array.isArray(t.skills) ? t.skills[0] : (t.skills || ""),
-                rating: t.averageRating || 0,
-                reviews: t.ratingCount || 0,
-                hourlyRate: t.hourlyRate || 0,
-                sessions: t.totalSessions || 0,
-                bio: t.bio || "",
-                tags: Array.isArray(t.skills) ? t.skills : [t.skills].filter(Boolean),
-                online: false,
-                verified: true,
-                isDemo: false,
+                tutor: {
+                    id: t._id,
+                    _id: t._id,
+                    name: t.name,
+                    avatar: t.avatar || null,
+                    skill: Array.isArray(t.skills) ? t.skills[0] : (t.skills || ""),
+                    rating: t.averageRating || 0,
+                    reviews: t.ratingCount || 0,
+                    hourlyRate: t.hourlyRate || 0,
+                    sessions: t.totalSessions || 0,
+                    bio: t.bio || "",
+                    tags: Array.isArray(t.skills) ? t.skills : [t.skills].filter(Boolean),
+                    online: false,
+                    verified: true,
+                    isDemo: false,
+                },
+                videos: videos.map(v => ({
+                    id: v._id,
+                    title: v.title,
+                    description: v.description,
+                    src: v.cloudinaryUrl,
+                    thumbnail: v.thumbnailUrl,
+                    skill: v.skill
+                }))
             };
         } catch {
             return null;
@@ -136,13 +149,29 @@ const sessionService = {
         return result;
     },
 
+    updateSessionStatus: async (sessionId, status, cancelReason = "") => {
+        const { data } = await api.patch(`/sessions/${sessionId}/status`, { status, cancelReason });
+        return data?.data || data;
+    },
+
     getUserSessions: async () => {
         try {
             const { data } = await api.get("/sessions/my");
-            return data?.data || data || [];
+            // Backend returns { success, data: { sessions: [], pagination: {} } }
+            return data?.data?.sessions || data?.data || data || [];
         } catch {
             return [];
         }
+    },
+
+    requestSessionCompletion: async (sessionId) => {
+        const { data } = await api.patch(`/sessions/${sessionId}/request-completion`);
+        return data?.data || data;
+    },
+
+    confirmSessionCompletion: async (sessionId) => {
+        const { data } = await api.patch(`/sessions/${sessionId}/confirm-completion`);
+        return data?.data || data;
     },
 };
 

@@ -2,12 +2,14 @@ import React from "react";
 import { Link, useLocation } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 
-const NAV_ITEMS = [
+const getNavItems = (role) => [
     { to: "/dashboard", label: "Overview", icon: "📊" },
     { to: "/tutors", label: "Browse Tutors", icon: "🔍" },
     { to: "/chat", label: "Messages", icon: "💬" },
     { to: "/profile", label: "My Profile", icon: "👤" },
-    { to: "/request-skill", label: "Request Skill", icon: "📝" },
+    ...(role === "tutor"
+        ? [{ to: "/add-skill", label: "Add Skill", icon: "📝" }]
+        : [{ to: "/request-skill", label: "Request Skill", icon: "📝" }]),
 ];
 
 const DashboardSidebar = () => {
@@ -29,7 +31,7 @@ const DashboardSidebar = () => {
 
             {/* Navigation */}
             <nav className="flex flex-col gap-1">
-                {NAV_ITEMS.map(({ to, label, icon }) => {
+                {getNavItems(user?.role).map(({ to, label, icon }) => {
                     const active = location.pathname === to;
                     return (
                         <Link

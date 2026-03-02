@@ -159,6 +159,23 @@ const getOrCreateConversation = async (req, res, next) => {
         const other = await User.findById(participantId).select("name avatar role");
         if (!other) return res.status(404).json({ success: false, message: "User not found." });
 
+        // ── Restriction: Only allow chat if a confirmed/completed session exists ──
+        const Session = require("../models/Session");
+        const hasBooking = await Session.findOne({
+            $or: [
+                { learner: userId, tutor: participantId },
+                { learner: participantId, tutor: userId },
+            ],
+            status: "confirmed",
+        });
+
+        if (!hasBooking && req.user.role !== "admin") {
+            return res.status(403).json({
+                success: false,
+                message: "Chat is restricted to users with confirmed or completed bookings.",
+            });
+        }
+
         // Find existing conversation between these two users
         let conv = await Conversation.findOne({
             participants: { $all: [userId, participantId], $size: 2 },

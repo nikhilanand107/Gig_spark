@@ -19,6 +19,7 @@ import DashboardPage from "./pages/DashboardPage";
 import ProfilePage from "./pages/ProfilePage";
 import ChatPage from "./pages/ChatPage";
 import TutorDetail from "./pages/TutorDetail";
+import AddSkill from "./pages/AddSkill";
 
 const ProtectedRoute = ({ children }) => {
     const { user } = useAuth();
@@ -36,6 +37,7 @@ const AppRoutes = () => {
                     <Route path="/tutors" element={<TutorList />} />
                     <Route path="/tutors/:id" element={<TutorDetail />} />
                     <Route path="/request-skill" element={<SkillRequest />} />
+                    <Route path="/add-skill" element={<ProtectedRoute><AddSkill /></ProtectedRoute>} />
                     <Route path="/booking/:tutorId" element={<ProtectedRoute><Booking /></ProtectedRoute>} />
                     <Route path="/payment/:sessionId" element={<ProtectedRoute><Payment /></ProtectedRoute>} />
                     <Route path="/dashboard" element={<ProtectedRoute><DashboardPage /></ProtectedRoute>} />

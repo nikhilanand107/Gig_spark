@@ -9,9 +9,9 @@ import VideoPlayer from "../components/VideoPlayer/VideoPlayer";
 import Modal from "../components/Modal";
 import toast from "react-hot-toast";
 
-const DEMO_VIDEOS = [
-    { title: "Intro to React Hooks", src: "https://www.youtube.com/embed/dpw9EHDh2bM" },
-    { title: "Building a REST API", src: "https://www.youtube.com/embed/pKd0Rpw7O48" },
+// Demo video fallback if none uploaded
+const FALLBACK_VIDEOS = [
+    { title: "Introduction Video", src: "https://www.youtube.com/embed/dpw9EHDh2bM" },
 ];
 
 const TutorDetail = () => {
@@ -21,14 +21,48 @@ const TutorDetail = () => {
     const navigate = useNavigate();
     const [tutor, setTutor] = useState(null);
     const [reviews, setReviews] = useState([]);
+    const [videos, setVideos] = useState([]);
     const [activeVideo, setActiveVideo] = useState(0);
     const [reviewModal, setReviewModal] = useState(false);
+    const [wasBooked, setWasBooked] = useState(false);
     const [newReview, setNewReview] = useState({ rating: 5, comment: "" });
 
     useEffect(() => {
-        sessionService.getTutorById(id).then(setTutor);
+        if (!id) return;
+
+        // Reset state for new tutor
+        setTutor(null);
+        setVideos(FALLBACK_VIDEOS);
+        setActiveVideo(0);
+        setWasBooked(false);
+
+        sessionService.getTutorById(id).then((res) => {
+            if (res) {
+                setTutor(res.tutor);
+                setVideos(res.videos && res.videos.length > 0 ? res.videos : FALLBACK_VIDEOS);
+            }
+        });
         userService.getReviews(id).then(setReviews);
-    }, [id]);
+
+        // Check if user has booked this tutor
+        if (user && id) {
+            sessionService.getUserSessions().then(sessions => {
+                const booked = sessions.some(s => {
+                    const tId = s.tutor?._id ? String(s.tutor._id) : String(s.tutor);
+                    return tId === String(id) && s.status === "confirmed";
+                });
+                setWasBooked(booked);
+
+                // If booked, redirect to chat automatically as requested
+                if (booked) {
+                    console.log("User already booked this tutor. Redirecting to chat...");
+                    getOrCreateConversation(id).then(() => {
+                        navigate("/chat");
+                    });
+                }
+            });
+        }
+    }, [id, user, navigate, getOrCreateConversation]);
 
     const handleSubmitReview = async () => {
         if (!newReview.comment) { toast.error("Please write a comment."); return; }
@@ -45,6 +79,10 @@ const TutorDetail = () => {
 
     const handleMessage = async () => {
         if (!user) { navigate("/login"); return; }
+        if (!wasBooked) {
+            toast.error("You can only chat after booking a session.");
+            return;
+        }
         await getOrCreateConversation(id);
         navigate("/chat");
     };
@@ -78,9 +116,11 @@ const TutorDetail = () => {
                                 Sign Up to Book
                             </Link>
                         )}
-                        <button onClick={handleMessage} className="btn-secondary w-full text-center">
-                            💬 Send Message
-                        </button>
+                        {wasBooked && (
+                            <button onClick={handleMessage} className="btn-secondary w-full text-center">
+                                💬 Chat with Tutor
+                            </button>
+                        )}
                     </div>
                 </div>
 
@@ -91,14 +131,16 @@ const TutorDetail = () => {
                         <h2 className="text-xl font-bold text-gray-900 mb-5">🎬 Demo Sessions</h2>
                         {/* Tabs */}
                         <div className="flex gap-2 mb-5 overflow-x-auto pb-1">
-                            {DEMO_VIDEOS.map((v, i) => (
-                                <button key={i} onClick={() => setActiveVideo(i)}
+                            {videos.map((v, i) => (
+                                <button key={v.id || i} onClick={() => setActiveVideo(i)}
                                     className={`px-4 py-2 rounded-xl text-sm font-medium whitespace-nowrap transition-all ${activeVideo === i ? "bg-primary-100 text-primary-700" : "text-gray-500 hover:bg-gray-100"}`}>
                                     {v.title}
                                 </button>
                             ))}
                         </div>
-                        <VideoPlayer src={DEMO_VIDEOS[activeVideo].src} title={DEMO_VIDEOS[activeVideo].title} />
+                        {videos.length > 0 && (
+                            <VideoPlayer src={videos[activeVideo].src} title={videos[activeVideo].title} />
+                        )}
                     </div>
 
                     {/* Skills & specializations */}

@@ -6,6 +6,8 @@ const {
     getSessionById,
     updateSessionStatus,
     cancelSession,
+    requestSessionCompletion,
+    confirmSessionCompletion,
 } = require("../controllers/sessionController");
 const { protect } = require("../middleware/authMiddleware");
 
@@ -22,6 +24,12 @@ router.get("/:id", protect, getSessionById);
 router.patch("/:id/status", protect, updateSessionStatus);
 
 // DELETE /api/sessions/:id  — cancel session
-router.delete("/:id", protect, cancelSession);
+router.delete("/id", protect, cancelSession);
+
+// PATCH /api/sessions/:id/request-completion — tutor flags session as done
+router.patch("/:id/request-completion", protect, requestSessionCompletion);
+
+// PATCH /api/sessions/:id/confirm-completion — learner confirms session as done
+router.patch("/:id/confirm-completion", protect, confirmSessionCompletion);
 
 module.exports = router;

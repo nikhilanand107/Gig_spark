@@ -88,6 +88,7 @@ const verifyRazorpayPayment = async (req, res, next) => {
         if (!session) return res.status(404).json({ success: false, message: "Session not found." });
 
         session.paymentStatus = "paid";
+        session.status = "confirmed";
         session.paymentId = razorpay_payment_id;
         await session.save();
 
@@ -166,6 +167,7 @@ const stripeWebhook = async (req, res, next) => {
                 const session = await Session.findById(sessionId).populate("learner", "name email");
                 if (session) {
                     session.paymentStatus = "paid";
+                    session.status = "confirmed";
                     session.paymentId = intent.id;
                     await session.save();
 

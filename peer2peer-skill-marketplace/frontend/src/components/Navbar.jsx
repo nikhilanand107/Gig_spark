@@ -2,6 +2,7 @@ import React, { useState, useEffect } from "react";
 import { Link, useNavigate, useLocation } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { useChat } from "../context/ChatContext";
+import NotificationPanel from "./Navbar/NotificationPanel";
 
 const AvatarPlaceholder = ({ name, size = "sm" }) => {
     const initials = name ? name.split(" ").map((n) => n[0]).join("").slice(0, 2).toUpperCase() : "U";
@@ -36,7 +37,9 @@ const Navbar = () => {
 
     const navLinks = [
         { to: "/tutors", label: "Browse Tutors" },
-        { to: "/request-skill", label: "Request Skill" },
+        ...(user?.role === "tutor"
+            ? [{ to: "/add-skill", label: "Add Skill" }]
+            : [{ to: "/request-skill", label: "Request Skill" }]),
     ];
 
     const handleLogout = () => { logout(); navigate("/"); };
@@ -73,6 +76,9 @@ const Navbar = () => {
                                         <span className="absolute -top-0.5 -right-0.5 w-4 h-4 bg-accent-500 text-white text-[10px] font-bold rounded-full flex items-center justify-center">{totalUnread}</span>
                                     )}
                                 </Link>
+
+                                {/* Notifications */}
+                                <NotificationPanel user={user} />
 
                                 {/* Profile dropdown */}
                                 <div className="relative">

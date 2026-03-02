@@ -107,9 +107,6 @@ const uploadDemoVideo = async (req, res, next) => {
 
         const { title = "Demo Video", description = "", skill = "" } = req.body;
 
-        // Attempt to enrich metadata from Cloudinary
-        const meta = await getResourceMetadata(req.file.filename, "video").catch(() => null);
-
         const video = await DemoVideo.create({
             tutor: req.user._id,
             title,
@@ -117,15 +114,12 @@ const uploadDemoVideo = async (req, res, next) => {
             skill,
             cloudinaryUrl: req.file.path,
             publicId: req.file.filename,
-            thumbnailUrl: meta?.thumbnailUrl || "",
-            duration: meta?.duration || 0,
-            fileSize: meta?.fileSize || 0,
-            format: meta?.format || "mp4",
             processingStatus: "done",
         });
 
         return res.status(201).json({ success: true, message: "Demo video uploaded.", data: video });
     } catch (err) {
+        console.error("❌ Demo video upload controller error:", err);
         next(err);
     }
 };

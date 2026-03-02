@@ -3,6 +3,15 @@ const { CloudinaryStorage } = require("multer-storage-cloudinary");
 const multer = require("multer");
 
 // Initialise Cloudinary with env credentials
+console.log("--- Cloudinary Initialisation ---");
+console.log("Cloud Name:", process.env.CLOUDINARY_CLOUD_NAME);
+console.log("API Key:", process.env.CLOUDINARY_API_KEY);
+console.log("API Secret (masked):", (process.env.CLOUDINARY_API_SECRET || "MISSING").slice(0, 4) + "...");
+
+if (!process.env.CLOUDINARY_API_SECRET || process.env.CLOUDINARY_API_SECRET === process.env.CLOUDINARY_API_KEY) {
+    console.warn("⚠️ ERROR: Cloudinary API Secret is identical to API Key! Video uploads will 100% fail.");
+}
+
 cloudinary.config({
     cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
     api_key: process.env.CLOUDINARY_API_KEY,
@@ -26,13 +35,8 @@ const videoStorage = new CloudinaryStorage({
     params: {
         folder: "gigspark/demo_videos",
         resource_type: "video",
-        allowed_formats: ["mp4", "mov", "avi", "mkv", "webm"],
-        transformation: [{ quality: "auto", fetch_format: "mp4" }],
-        eager: [
-            { width: 1280, height: 720, crop: "limit", format: "mp4" },      // 720p version
-            { width: 640, height: 360, crop: "fill", format: "jpg" },         // thumbnail
-        ],
-        eager_async: true,
+        // simplify params to isolate issue
+        allowed_formats: ["mp4", "mov", "webm"],
     },
 });
 

@@ -1,10 +1,11 @@
 const Session = require("../models/Session");
 const User = require("../models/User");
+const Notification = require("../models/Notification");
 const { sendEmail, emailTemplates } = require("../utils/sendEmail");
 
 /**
  * @desc   Book a new session
- * @route  POST /api/sessions
+ * @route  POST /api/sessions/book
  * @access Private (learner)
  */
 const bookSession = async (req, res, next) => {
@@ -51,6 +52,7 @@ const bookSession = async (req, res, next) => {
             price,
             currency: currency || "INR",
             notes: notes || "",
+            // status defaults to "pending" — awaiting tutor approval
         });
 
         const populated = await session.populate([
@@ -58,16 +60,28 @@ const bookSession = async (req, res, next) => {
             { path: "tutor", select: "name email avatar" },
         ]);
 
-        // Email: notify both parties
-        const confirmTmpl = emailTemplates.sessionConfirmed(
-            populated.learner.name,
-            populated.tutor.name,
-            skill,
-            scheduledAt
-        );
-        sendEmail({ to: populated.learner.email, ...confirmTmpl });
+        // ── Fire in-app notification to tutor ─────────────────────────────────
+        await Notification.create({
+            recipient: tutorId,
+            sender: req.user._id,
+            type: "booking_request",
+            session: session._id,
+            message: `${populated.learner.name} has requested a session on "${skill}" scheduled for ${new Date(scheduledAt).toLocaleString()}.`,
+        });
 
-        return res.status(201).json({ success: true, message: "Session booked successfully.", data: populated });
+        // Email: notify tutor about new booking request
+        try {
+            sendEmail({
+                to: populated.tutor.email,
+                subject: "New Session Booking Request – GigSpark",
+                html: `<p>Hi ${populated.tutor.name},</p>
+                       <p><strong>${populated.learner.name}</strong> has requested a session on <strong>${skill}</strong>
+                       scheduled for <strong>${new Date(scheduledAt).toLocaleString()}</strong>.</p>
+                       <p>Please log in to GigSpark to Accept or Reject this request.</p>`,
+            });
+        } catch (_) { /* non-fatal */ }
+
+        return res.status(201).json({ success: true, message: "Session booking request sent. Awaiting tutor approval.", data: populated });
     } catch (err) {
         next(err);
     }
@@ -75,7 +89,7 @@ const bookSession = async (req, res, next) => {
 
 /**
  * @desc   Get sessions for logged-in user (as learner OR tutor)
- * @route  GET /api/sessions
+ * @route  GET /api/sessions/my
  * @access Private
  */
 const getMySessions = async (req, res, next) => {
@@ -183,20 +197,42 @@ const updateSessionStatus = async (req, res, next) => {
             session.cancelledBy = req.user._id;
         }
         if (status === "completed") {
-            // Increment tutor's session count
             await User.findByIdAndUpdate(session.tutor._id, { $inc: { totalSessions: 1 } });
         }
 
         await session.save();
 
-        // Send email notifications
+        // ── In-app notifications ───────────────────────────────────────────────
+        if (status === "confirmed") {
+            // Notify learner: session accepted
+            await Notification.create({
+                recipient: session.learner._id,
+                sender: session.tutor._id,
+                type: "booking_accepted",
+                session: session._id,
+                message: `${session.tutor.name} has accepted your session request for "${session.skill}". Your session is confirmed!`,
+            });
+        } else if (status === "cancelled" && isTutor) {
+            // Notify learner: session rejected by tutor
+            await Notification.create({
+                recipient: session.learner._id,
+                sender: session.tutor._id,
+                type: "booking_rejected",
+                session: session._id,
+                message: `${session.tutor.name} has declined your session request for "${session.skill}". ${cancelReason ? `Reason: ${cancelReason}` : ""}`,
+            });
+        }
+
+        // Email notifications
         if (status === "cancelled") {
-            const tmpl = emailTemplates.sessionCancelled(
-                session.learner.name,
-                session.skill,
-                session.cancelReason
-            );
-            sendEmail({ to: session.learner.email, ...tmpl });
+            try {
+                const tmpl = emailTemplates.sessionCancelled(
+                    session.learner.name,
+                    session.skill,
+                    session.cancelReason
+                );
+                sendEmail({ to: session.learner.email, ...tmpl });
+            } catch (_) { /* non-fatal */ }
         }
 
         return res.json({ success: true, message: `Session ${status}.`, data: session });
@@ -235,4 +271,95 @@ const cancelSession = async (req, res, next) => {
     }
 };
 
-module.exports = { bookSession, getMySessions, getSessionById, updateSessionStatus, cancelSession };
+/**
+ * @desc   Tutor requests session to be marked as completed
+ * @route  PATCH /api/sessions/:id/request-completion
+ * @access Private (tutor)
+ */
+const requestSessionCompletion = async (req, res, next) => {
+    try {
+        const session = await Session.findById(req.params.id)
+            .populate("learner", "name email")
+            .populate("tutor", "name email");
+
+        if (!session) return res.status(404).json({ success: false, message: "Session not found." });
+
+        if (session.tutor._id.toString() !== req.user._id.toString()) {
+            return res.status(403).json({ success: false, message: "Only the tutor can request completion." });
+        }
+
+        if (session.status !== "confirmed") {
+            return res.status(400).json({ success: false, message: "Only confirmed sessions can be marked for completion." });
+        }
+
+        session.completionRequested = true;
+        session.completionRequestedAt = new Date();
+        await session.save();
+
+        // Notify learner
+        await Notification.create({
+            recipient: session.learner._id,
+            sender: session.tutor._id,
+            type: "session_completion_request",
+            session: session._id,
+            message: `${session.tutor.name} has marked the session "${session.skill}" as finished. Please confirm to complete and leave a rating.`,
+        });
+
+        return res.json({ success: true, message: "Completion request sent to learner.", data: session });
+    } catch (err) {
+        next(err);
+    }
+};
+
+/**
+ * @desc   Learner confirms session completion
+ * @route  PATCH /api/sessions/:id/confirm-completion
+ * @access Private (learner)
+ */
+const confirmSessionCompletion = async (req, res, next) => {
+    try {
+        const session = await Session.findById(req.params.id)
+            .populate("learner", "name email")
+            .populate("tutor", "name email");
+
+        if (!session) return res.status(404).json({ success: false, message: "Session not found." });
+
+        if (session.learner._id.toString() !== req.user._id.toString()) {
+            return res.status(403).json({ success: false, message: "Only the learner can confirm completion." });
+        }
+
+        if (!session.completionRequested) {
+            return res.status(400).json({ success: false, message: "Tutor has not requested completion yet." });
+        }
+
+        session.status = "completed";
+        await session.save();
+
+        // Increment tutor session count
+        await User.findByIdAndUpdate(session.tutor._id, { $inc: { totalSessions: 1 } });
+
+        // Notify tutor
+        await Notification.create({
+            recipient: session.tutor._id,
+            sender: session.learner._id,
+            type: "session_completed",
+            session: session._id,
+            message: `${session.learner.name} has confirmed the completion of your session on "${session.skill}".`,
+        });
+
+        return res.json({ success: true, message: "Session marked as completed.", data: session });
+    } catch (err) {
+        next(err);
+    }
+};
+
+module.exports = {
+    bookSession,
+    getMySessions,
+    getSessionById,
+    updateSessionStatus,
+    cancelSession,
+    requestSessionCompletion,
+    confirmSessionCompletion
+};
+

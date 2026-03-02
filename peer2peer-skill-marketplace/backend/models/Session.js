@@ -62,6 +62,9 @@ const sessionSchema = new mongoose.Schema(
         notes: { type: String, default: "" },
         // ── Rating flag ────────────────────────────────────────────────────────
         ratingSubmitted: { type: Boolean, default: false },
+        // ── Completion Flow ─────────────────────────────────────────────────────
+        completionRequested: { type: Boolean, default: false },
+        completionRequestedAt: { type: Date },
     },
     { timestamps: true }
 );

@@ -1,7 +1,9 @@
-import React, { useState, useRef, useEffect } from "react";
+import React, { useState, useRef, useEffect, useCallback } from "react";
 import { useChat } from "../../context/ChatContext";
 import { useAuth } from "../../context/AuthContext";
 import MessageBubble from "./MessageBubble";
+import VideoCallFrame from "./VideoCallFrame";
+import sessionService from "../../services/sessionService";
 
 const AvatarMini = ({ name }) => {
     const initials = name ? name.split(" ").map((n) => n[0]).join("").slice(0, 2).toUpperCase() : "?";
@@ -18,6 +20,8 @@ const ChatWindow = () => {
     const { conversations, activeConvId, setActiveConvId, activeConversation, sendMessage, markRead } = useChat();
     const { user } = useAuth();
     const [input, setInput] = useState("");
+    const [showVideoCall, setShowVideoCall] = useState(false);
+    const [activeSession, setActiveSession] = useState(null);
     const bottomRef = useRef(null);
 
     useEffect(() => {
@@ -28,6 +32,34 @@ const ChatWindow = () => {
         if (activeConvId) markRead(activeConvId);
     }, [activeConvId, markRead]);
 
+    // Fetch confirmed session between participants
+    useEffect(() => {
+        const fetchActiveSession = async () => {
+            if (!activeConversation || !activeConversation.participant) return;
+            const targetId = String(activeConversation.participant.id);
+            console.log("ChatWindow: Looking for session with:", targetId);
+
+            try {
+                const sessions = await sessionService.getUserSessions();
+
+                const found = sessions.find(s => {
+                    const lId = s.learner?._id ? String(s.learner._id) : String(s.learner);
+                    const tId = s.tutor?._id ? String(s.tutor._id) : String(s.tutor);
+                    const matches = (lId === targetId || tId === targetId);
+                    return matches && (s.status === "confirmed" || s.status === "completed");
+                });
+
+                console.log("ChatWindow: Active session status:", found ? found.status : "None");
+                setActiveSession(found || null);
+            } catch (err) {
+                console.error("ChatWindow: Error fetching sessions:", err);
+                setActiveSession(null);
+            }
+        };
+
+        fetchActiveSession();
+    }, [activeConversation]);
+
     const handleSend = (e) => {
         e.preventDefault();
         if (!input.trim() || !activeConvId) return;
@@ -37,7 +69,7 @@ const ChatWindow = () => {
 
     return (
         <div className="flex h-[calc(100vh-180px)] min-h-[500px] rounded-3xl overflow-hidden shadow-card bg-white border border-gray-100">
-            {/* Sidebar */}
+            {/* ... Sidebar remains same ... */}
             <div className="w-72 flex-shrink-0 border-r border-gray-100 flex flex-col">
                 <div className="p-4 border-b border-gray-100">
                     <h2 className="font-bold text-gray-900">Messages</h2>
@@ -61,10 +93,10 @@ const ChatWindow = () => {
                                         {(() => {
                                             try {
                                                 if (!conv.lastTime) return "";
-                                                if (typeof conv.lastTime === 'object') {
-                                                    return new Date(conv.lastTime).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+                                                if (typeof conv.lastTime === 'object' || String(conv.lastTime).includes(':')) {
+                                                    return String(conv.lastTime);
                                                 }
-                                                return String(conv.lastTime);
+                                                return new Date(conv.lastTime).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
                                             } catch (e) {
                                                 return "";
                                             }
@@ -83,7 +115,7 @@ const ChatWindow = () => {
 
             {/* Chat area */}
             {activeConversation ? (
-                <div className="flex-1 flex flex-col min-w-0">
+                <div className="flex-1 flex flex-col min-w-0 relative">
                     {/* Header */}
                     <div className="flex items-center gap-3 p-4 border-b border-gray-100">
                         <AvatarMini name={activeConversation.participant.name} />
@@ -92,11 +124,22 @@ const ChatWindow = () => {
                             <p className="text-xs text-gray-400">{String(activeConversation.participant.skill || "")}</p>
                         </div>
                         <div className="ml-auto flex gap-2">
-                            <button className="btn-ghost p-2 text-gray-400 hover:text-primary-600">
-                                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 10l4.553-2.069A1 1 0 0121 8.82V15.18a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
-                                </svg>
-                            </button>
+                            {activeSession &&
+                                activeSession.status === "confirmed" &&
+                                activeSession.paymentStatus === "paid" && (
+                                    <button
+                                        onClick={() => {
+                                            console.log("Starting call on channel:", activeSession._id);
+                                            setShowVideoCall(true);
+                                        }}
+                                        className="px-4 py-2 bg-primary-50 text-primary-600 rounded-xl font-semibold text-xs flex items-center gap-2 hover:bg-primary-100 transition-colors"
+                                    >
+                                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 10l4.553-2.069A1 1 0 0121 8.82V15.18a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
+                                        </svg>
+                                        Start Call
+                                    </button>
+                                )}
                         </div>
                     </div>
 
@@ -123,6 +166,16 @@ const ChatWindow = () => {
                             </svg>
                         </button>
                     </form>
+
+                    {/* Video Call Overlay */}
+                    {showVideoCall && (
+                        <VideoCallFrame
+                            channelName={activeSession?._id}
+                            sessionId={activeSession?._id}
+                            isTutor={user?.role === "tutor"}
+                            onClose={() => setShowVideoCall(false)}
+                        />
+                    )}
                 </div>
             ) : (
                 <div className="flex-1 flex items-center justify-center flex-col gap-4 text-gray-400">
