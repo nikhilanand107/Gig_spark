@@ -9,10 +9,29 @@ const { sendEmail, emailTemplates } = require("../utils/sendEmail");
  */
 const bookSession = async (req, res, next) => {
     try {
-        const { tutorId, skill, scheduledAt, duration, price, currency, notes, title } = req.body;
+        // Accept both naming conventions from frontend
+        const tutorId = req.body.tutorId;
+        const skill = req.body.skill || req.body.topic;
+        const scheduledAt = req.body.scheduledAt;
+        const duration = req.body.duration;
+        const price = req.body.price !== undefined ? req.body.price : req.body.total;
+        const currency = req.body.currency;
+        const notes = req.body.notes || "";
+        const title = req.body.title || req.body.topic || skill;
 
-        if (!tutorId || !skill || !scheduledAt || !duration || price === undefined) {
-            return res.status(400).json({ success: false, message: "tutorId, skill, scheduledAt, duration and price are required." });
+        // Validate required fields
+        const missing = [];
+        if (!tutorId) missing.push("tutorId");
+        if (!skill) missing.push("skill or topic");
+        if (!scheduledAt) missing.push("scheduledAt");
+        if (!duration) missing.push("duration");
+        if (price === undefined || price === null) missing.push("price or total");
+
+        if (missing.length > 0) {
+            return res.status(400).json({
+                success: false,
+                message: `Missing required fields: ${missing.join(", ")}.`,
+            });
         }
 
         const tutor = await User.findOne({ _id: tutorId, role: "tutor", isActive: true });

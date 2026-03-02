@@ -18,7 +18,7 @@ const LoginForm = ({ onSuccess }) => {
             toast.success("Welcome back! 🎉");
             onSuccess?.();
         } catch (err) {
-            toast.error("Login failed. Please try again.");
+            toast.error(err?.response?.data?.message || err?.message || "Login failed. Please try again.");
         } finally {
             setLoading(false);
         }

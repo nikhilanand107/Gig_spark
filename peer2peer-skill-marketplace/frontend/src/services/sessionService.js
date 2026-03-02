@@ -8,7 +8,7 @@ api.interceptors.request.use((config) => {
     return config;
 });
 
-// Demo tutor data for UI
+// Demo tutor data used ONLY as display fallback when DB has no tutors yet
 export const DEMO_TUTORS = [
     {
         id: "t1", name: "Sarah Chen", avatar: null, skill: "React & Node.js",
@@ -52,39 +52,96 @@ const sessionService = {
     getTutors: async (filters = {}) => {
         try {
             const { data } = await api.get("/tutors", { params: filters });
-            return data;
+            // backend returns { success, data: { tutors: [...], pagination: {...} } }
+            const tutors = data?.data?.tutors || [];
+            if (tutors.length === 0) return DEMO_TUTORS;
+            return tutors.map((t) => ({
+                id: t._id,
+                _id: t._id,
+                name: t.name,
+                avatar: t.avatar || null,
+                skill: Array.isArray(t.skills) ? t.skills[0] : (t.skills || ""),
+                rating: t.averageRating || 0,
+                reviews: t.ratingCount || 0,
+                hourlyRate: t.hourlyRate || 0,
+                sessions: t.totalSessions || 0,
+                bio: t.bio || "",
+                tags: Array.isArray(t.skills) ? t.skills : [t.skills].filter(Boolean),
+                online: false,
+                verified: true,
+                isDemo: false,
+            }));
         } catch {
             return DEMO_TUTORS;
         }
     },
 
     getTutorById: async (id) => {
+        // If this looks like a demo ID (not a MongoDB ObjectId), return null immediately
+        if (!id || id.length < 20) return null;
         try {
             const { data } = await api.get(`/tutors/${id}`);
-            return data;
+            // backend returns { success, data: { tutor: {...}, videos: [...] } }
+            const t = data?.data?.tutor || data?.data;
+            if (!t) return null;
+            return {
+                id: t._id,
+                _id: t._id,
+                name: t.name,
+                avatar: t.avatar || null,
+                skill: Array.isArray(t.skills) ? t.skills[0] : (t.skills || ""),
+                rating: t.averageRating || 0,
+                reviews: t.ratingCount || 0,
+                hourlyRate: t.hourlyRate || 0,
+                sessions: t.totalSessions || 0,
+                bio: t.bio || "",
+                tags: Array.isArray(t.skills) ? t.skills : [t.skills].filter(Boolean),
+                online: false,
+                verified: true,
+                isDemo: false,
+            };
         } catch {
-            return DEMO_TUTORS.find((t) => t.id === id) || DEMO_TUTORS[0];
+            return null;
         }
     },
 
     bookSession: async (bookingData) => {
-        try {
-            const { data } = await api.post("/sessions/book", bookingData);
-            return data;
-        } catch {
-            return { id: "sess-" + Date.now(), ...bookingData, status: "confirmed" };
+        // Build the scheduled datetime from date + time strings
+        let scheduledAt;
+        if (bookingData.date && bookingData.time) {
+            scheduledAt = new Date(`${bookingData.date}T${bookingData.time}:00`).toISOString();
+        } else if (bookingData.scheduledAt) {
+            scheduledAt = bookingData.scheduledAt;
         }
+
+        // Build price — prefer 'total' (from Booking.jsx), fall back to 'price'
+        const price = parseFloat(bookingData.total ?? bookingData.price) || 0;
+
+        const payload = {
+            tutorId: bookingData.tutorId,
+            skill: bookingData.topic || bookingData.skill || "General",
+            title: bookingData.topic || bookingData.skill || "Session",
+            scheduledAt,
+            duration: parseInt(bookingData.duration, 10) || 60,
+            price,
+            notes: bookingData.notes || "",
+        };
+
+        const { data } = await api.post("/sessions/book", payload);
+        const result = data?.data || data;
+
+        // Normalise _id → id for React Router navigation
+        if (result?._id && !result.id) result.id = result._id;
+
+        return result;
     },
 
     getUserSessions: async () => {
         try {
             const { data } = await api.get("/sessions/my");
-            return data;
+            return data?.data || data || [];
         } catch {
-            return [
-                { id: "sess1", tutor: DEMO_TUTORS[0], date: "2026-03-05", time: "15:00", status: "upcoming", duration: 60, topic: "React Hooks deep dive" },
-                { id: "sess2", tutor: DEMO_TUTORS[1], date: "2026-02-20", time: "10:00", status: "completed", duration: 90, topic: "Intro to PyTorch" },
-            ];
+            return [];
         }
     },
 };

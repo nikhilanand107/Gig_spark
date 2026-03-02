@@ -9,11 +9,11 @@ const {
 } = require("../controllers/sessionController");
 const { protect } = require("../middleware/authMiddleware");
 
-// POST  /api/sessions  — book a session
-router.post("/", protect, bookSession);
+// POST  /api/sessions/book — book a session
+router.post("/book", protect, bookSession);
 
-// GET   /api/sessions  — get sessions for current user
-router.get("/", protect, getMySessions);
+// GET   /api/sessions/my — get sessions for current user
+router.get("/my", protect, getMySessions);
 
 // GET   /api/sessions/:id  — get single session
 router.get("/:id", protect, getSessionById);

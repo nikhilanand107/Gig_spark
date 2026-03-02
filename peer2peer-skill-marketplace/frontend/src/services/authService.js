@@ -12,32 +12,19 @@ api.interceptors.request.use((config) => {
 
 const authService = {
     login: async (email, password) => {
-        // Demo mode — returns mock data if backend unreachable
-        try {
-            const { data } = await api.post("/auth/login", { email, password });
-            return data;
-        } catch {
-            return {
-                token: "demo-token-" + Date.now(),
-                user: { id: "u1", name: "Demo User", email, role: "learner", avatar: null, bio: "Passionate learner.", skills: ["React", "Python"] },
-            };
-        }
+        // Throw on failure so the caller (AuthContext) can show the real error to the user
+        const { data } = await api.post("/auth/login", { email, password });
+        return data;
     },
 
     register: async (formData) => {
-        try {
-            const { data } = await api.post("/auth/register", formData);
-            return data;
-        } catch {
-            return {
-                token: "demo-token-" + Date.now(),
-                user: { id: "u2", name: formData.name, email: formData.email, role: formData.role || "learner", avatar: null, bio: "", skills: [] },
-            };
-        }
+        // Throw on failure so the caller (AuthContext) can show the real error to the user
+        const { data } = await api.post("/auth/register", formData);
+        return data;
     },
 
     getProfile: async () => {
-        const { data } = await api.get("/auth/me");
+        const { data } = await api.get("/users/profile");
         return data;
     },
 };

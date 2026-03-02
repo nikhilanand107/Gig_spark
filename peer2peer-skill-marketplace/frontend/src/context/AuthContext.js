@@ -10,28 +10,58 @@ export const AuthProvider = ({ children }) => {
 
     useEffect(() => {
         const saved = localStorage.getItem("gs_user");
-        if (saved && token) {
-            setUser(JSON.parse(saved));
+        const storedToken = localStorage.getItem("gs_token");
+        if (saved && storedToken) {
+            // Validate the token against the API; clear if stale
+            fetch(`${process.env.REACT_APP_API_URL || "http://localhost:5000/api"}/users/profile`, {
+                headers: { Authorization: `Bearer ${storedToken}` },
+            })
+                .then((r) => {
+                    if (r.ok) {
+                        setUser(JSON.parse(saved));
+                    } else {
+                        // Token expired or invalid — clear everything
+                        localStorage.removeItem("gs_token");
+                        localStorage.removeItem("gs_user");
+                        setToken(null);
+                    }
+                })
+                .catch(() => {
+                    // Network error — use cached user so the app stays usable offline
+                    setUser(JSON.parse(saved));
+                })
+                .finally(() => setLoading(false));
+        } else {
+            setLoading(false);
         }
-        setLoading(false);
-    }, [token]);
+    }, []);
 
     const login = async (email, password) => {
-        const data = await authService.login(email, password);
-        setToken(data.token);
-        setUser(data.user);
-        localStorage.setItem("gs_token", data.token);
-        localStorage.setItem("gs_user", JSON.stringify(data.user));
-        return data;
+        const response = await authService.login(email, password);
+        const accessToken = response.data?.accessToken;
+        const userData = response.data?.user;
+
+        if (accessToken && userData) {
+            setToken(accessToken);
+            setUser(userData);
+            localStorage.setItem("gs_token", accessToken);
+            localStorage.setItem("gs_user", JSON.stringify(userData));
+        }
+        return response;
     };
 
     const register = async (formData) => {
-        const data = await authService.register(formData);
-        setToken(data.token);
-        setUser(data.user);
-        localStorage.setItem("gs_token", data.token);
-        localStorage.setItem("gs_user", JSON.stringify(data.user));
-        return data;
+        const response = await authService.register(formData);
+        const accessToken = response.data?.accessToken;
+        const userData = response.data?.user;
+
+        if (accessToken && userData) {
+            setToken(accessToken);
+            setUser(userData);
+            localStorage.setItem("gs_token", accessToken);
+            localStorage.setItem("gs_user", JSON.stringify(userData));
+        }
+        return response;
     };
 
     const logout = () => {

@@ -19,6 +19,7 @@ const sessionRoutes = require("./routes/sessionRoutes");
 const paymentRoutes = require("./routes/paymentRoutes");
 const skillRequestRoutes = require("./routes/skillRequestRoutes");
 const ratingRoutes = require("./routes/ratingRoutes");
+const chatRoutes = require("./routes/chatRoutes");
 
 // Connect Database
 connectDB();
@@ -63,7 +64,7 @@ app.use("/api", limiter);
 // Stricter limit for auth endpoints
 const authLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
-    max: 20,
+    max: 100,
     message: { success: false, message: "Too many auth attempts. Please try again in 15 minutes." },
 });
 app.use("/api/auth/login", authLimiter);
@@ -87,6 +88,7 @@ app.use("/api/sessions", sessionRoutes);
 app.use("/api/payments", paymentRoutes);
 app.use("/api/skill-requests", skillRequestRoutes);
 app.use("/api/ratings", ratingRoutes);
+app.use("/api/chat", chatRoutes);
 
 // ─── 404 Handler ─────────────────────────────────────────────────────────────
 app.use((req, res) => {

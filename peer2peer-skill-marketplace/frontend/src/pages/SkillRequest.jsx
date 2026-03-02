@@ -1,13 +1,47 @@
 import React, { useState } from "react";
+import { useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
 import Modal from "../components/Modal";
+import { useAuth } from "../context/AuthContext";
+import axios from "axios";
 
-const SKILL_CATEGORIES = ["Web Development", "Mobile Development", "Data Science & ML", "UI/UX Design", "DevOps & Cloud", "Cybersecurity", "Language Learning", "Business & Finance", "Other"];
-const URGENCY_OPTS = [{ value: "flexible", label: "Flexible", desc: "Anytime in the next 2 weeks" }, { value: "soon", label: "Soon", desc: "Within 3 days" }, { value: "urgent", label: "Urgent", desc: "Within 24 hours (+15%)" }];
-const BUDGET_OPTS = ["$20–$40/hr", "$40–$70/hr", "$70–$100/hr", "$100+/hr"];
+const API_BASE = process.env.REACT_APP_API_URL || "http://localhost:5000/api";
+const api = axios.create({ baseURL: API_BASE });
+api.interceptors.request.use((config) => {
+    const token = localStorage.getItem("gs_token");
+    if (token) config.headers.Authorization = `Bearer ${token}`;
+    return config;
+});
+
+const SKILL_CATEGORIES = [
+    "Web Development", "Mobile Development", "Data Science & ML",
+    "UI/UX Design", "DevOps & Cloud", "Cybersecurity",
+    "Language Learning", "Business & Finance", "Other",
+];
+const URGENCY_OPTS = [
+    { value: "flexible", label: "Flexible", desc: "Anytime in the next 2 weeks" },
+    { value: "soon", label: "Soon", desc: "Within 3 days" },
+    { value: "urgent", label: "Urgent", desc: "Within 24 hours (+15%)" },
+];
+const BUDGET_OPTS = [
+    { label: "$20–$40/hr", min: 20, max: 40 },
+    { label: "$40–$70/hr", min: 40, max: 70 },
+    { label: "$70–$100/hr", min: 70, max: 100 },
+    { label: "$100+/hr", min: 100, max: 200 },
+];
 
 const SkillRequest = () => {
-    const [form, setForm] = useState({ title: "", category: "", description: "", urgency: "flexible", budget: "", experience: "beginner", sessionLength: "60" });
+    const { user } = useAuth();
+    const navigate = useNavigate();
+    const [form, setForm] = useState({
+        title: "",
+        category: "",
+        description: "",
+        urgency: "flexible",
+        budget: "",
+        experience: "beginner",
+        sessionLength: "60",
+    });
     const [submitted, setSubmitted] = useState(false);
     const [loading, setLoading] = useState(false);
 
@@ -15,11 +49,40 @@ const SkillRequest = () => {
 
     const handleSubmit = async (e) => {
         e.preventDefault();
-        if (!form.title || !form.category || !form.description) { toast.error("Please fill in all required fields."); return; }
+
+        if (!user) {
+            toast.error("Please log in to submit a skill request.");
+            navigate("/login");
+            return;
+        }
+
+        if (!form.title || !form.category || !form.description) {
+            toast.error("Please fill in all required fields.");
+            return;
+        }
+
         setLoading(true);
-        await new Promise((r) => setTimeout(r, 1000));
-        setLoading(false);
-        setSubmitted(true);
+        try {
+            // Map frontend fields to backend schema
+            const budgetOpt = BUDGET_OPTS.find((b) => b.label === form.budget);
+            const payload = {
+                title: form.title,
+                skill: form.category,           // backend expects "skill"
+                description: form.description,
+                budgetMin: budgetOpt?.min || 0,
+                budgetMax: budgetOpt?.max || 0,
+                duration: parseInt(form.sessionLength, 10) || 60,
+                tags: [form.category, form.experience, form.urgency].filter(Boolean),
+            };
+
+            await api.post("/skill-requests", payload);
+            setSubmitted(true);
+        } catch (err) {
+            const msg = err?.response?.data?.message || "Failed to submit request. Please try again.";
+            toast.error(msg);
+        } finally {
+            setLoading(false);
+        }
     };
 
     return (
@@ -55,7 +118,7 @@ const SkillRequest = () => {
                                 className="input-field resize-none" placeholder="What specific topics do you want to cover? What's your current skill level? Any particular outcome you're working towards?" />
                         </div>
 
-                        {/* Experience  */}
+                        {/* Experience */}
                         <div>
                             <label className="label">Your experience level</label>
                             <div className="grid grid-cols-3 gap-3">
@@ -89,7 +152,7 @@ const SkillRequest = () => {
                                 <label className="label">Budget range</label>
                                 <select name="budget" value={form.budget} onChange={handleChange} className="input-field">
                                     <option value="">Any budget</option>
-                                    {BUDGET_OPTS.map((b) => <option key={b} value={b}>{b}</option>)}
+                                    {BUDGET_OPTS.map((b) => <option key={b.label} value={b.label}>{b.label}</option>)}
                                 </select>
                             </div>
                             <div>
@@ -113,7 +176,7 @@ const SkillRequest = () => {
                     <div className="w-20 h-20 rounded-full bg-emerald-100 flex items-center justify-center text-4xl mx-auto mb-4">✅</div>
                     <h3 className="font-bold text-gray-900 text-xl mb-2">We're matching you now!</h3>
                     <p className="text-gray-500 mb-6">Our algorithm is finding the best tutors for your request. You'll receive match suggestions within a few minutes.</p>
-                    <button onClick={() => setSubmitted(false)} className="btn-primary w-full">Explore Tutors Yourself →</button>
+                    <button onClick={() => { setSubmitted(false); navigate("/tutors"); }} className="btn-primary w-full">Explore Tutors Yourself →</button>
                 </div>
             </Modal>
         </div>

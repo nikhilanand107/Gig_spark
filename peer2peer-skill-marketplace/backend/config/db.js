@@ -30,8 +30,9 @@ const connectDB = async () => {
             console.log(`⏳ Retrying in ${delay / 1000}s...`);
             setTimeout(connectDB, delay);
         } else {
-            console.error("❌ Could not connect to MongoDB after max retries. Exiting.");
-            process.exit(1);
+            // Keep server running but keep retrying every 30s
+            console.warn("⚠️  Max retries reached. Will keep retrying every 30s. Check Atlas IP whitelist.");
+            setTimeout(connectDB, 30000);
         }
     }
 };

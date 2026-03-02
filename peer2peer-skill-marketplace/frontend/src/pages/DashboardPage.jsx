@@ -9,7 +9,7 @@ const DashboardPage = () => {
     const { user } = useAuth();
     const [sessions, setSessions] = useState([]);
 
-    useEffect(() => { sessionService.getUserSessions().then(setSessions); }, []);
+    useEffect(() => { sessionService.getUserSessions().then((data) => setSessions(Array.isArray(data) ? data : [])); }, []);
 
     const upcomingSessions = sessions.filter((s) => s.status === "upcoming");
     const completedSessions = sessions.filter((s) => s.status === "completed");

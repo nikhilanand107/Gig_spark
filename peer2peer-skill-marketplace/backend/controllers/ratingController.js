@@ -1,5 +1,6 @@
 const Rating = require("../models/Rating");
 const Session = require("../models/Session");
+const User = require("../models/User");
 
 /**
  * @desc   Submit a rating after a completed session
@@ -100,4 +101,53 @@ const getSessionRating = async (req, res, next) => {
     }
 };
 
-module.exports = { submitRating, getTutorRatings, getSessionRating };
+/**
+ * @desc   Submit a free review for a tutor (no session required)
+ * @route  POST /api/ratings/free
+ * @access Private
+ */
+const submitFreeRating = async (req, res, next) => {
+    try {
+        const { tutorId, rating, comment } = req.body;
+
+        if (!tutorId || !rating) {
+            return res.status(400).json({ success: false, message: "tutorId and rating are required." });
+        }
+
+        const tutor = await User.findById(tutorId);
+        if (!tutor) return res.status(404).json({ success: false, message: "Tutor not found." });
+
+        // Prevent self-review
+        if (req.user._id.toString() === tutorId) {
+            return res.status(400).json({ success: false, message: "You cannot review yourself." });
+        }
+
+        // Prevent duplicate free reviews from the same reviewer for the same tutor
+        const existingReview = await Rating.findOne({
+            reviewer: req.user._id,
+            reviewee: tutorId,
+            session: null,
+        });
+        if (existingReview) {
+            return res.status(409).json({ success: false, message: "You have already submitted a review for this tutor." });
+        }
+
+        const newRating = await Rating.create({
+            reviewer: req.user._id,
+            reviewee: tutorId,
+            rating,
+            comment: comment || "",
+        });
+
+        const populated = await newRating.populate([
+            { path: "reviewer", select: "name avatar" },
+            { path: "reviewee", select: "name avatar" },
+        ]);
+
+        return res.status(201).json({ success: true, message: "Review submitted.", data: populated });
+    } catch (err) {
+        next(err);
+    }
+};
+
+module.exports = { submitRating, getTutorRatings, getSessionRating, submitFreeRating };

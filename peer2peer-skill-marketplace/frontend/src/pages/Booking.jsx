@@ -15,7 +15,16 @@ const Booking = () => {
     const [selected, setSelected] = useState({ date: "", time: "", topic: "", duration: "60", notes: "" });
     const [loading, setLoading] = useState(false);
 
-    useEffect(() => { sessionService.getTutorById(tutorId).then(setTutor); }, [tutorId]);
+    useEffect(() => {
+        sessionService.getTutorById(tutorId).then((data) => {
+            if (!data) {
+                toast.error("Tutor not found. Please select a tutor from the list.");
+                navigate("/tutors");
+                return;
+            }
+            setTutor(data);
+        });
+    }, [tutorId, navigate]);
 
     const totalCost = tutor ? ((tutor.hourlyRate * parseInt(selected.duration)) / 60).toFixed(2) : 0;
 

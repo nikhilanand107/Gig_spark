@@ -16,7 +16,7 @@ const TutorList = () => {
     const [onlineOnly, setOnlineOnly] = useState(false);
 
     useEffect(() => {
-        sessionService.getTutors().then((data) => { setTutors(data); setLoading(false); });
+        sessionService.getTutors().then((data) => { setTutors(Array.isArray(data) ? data : []); setLoading(false); });
     }, []);
 
     useEffect(() => {

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
-import { useParams, Link } from "react-router-dom";
+import { useParams, Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
+import { useChat } from "../context/ChatContext";
 import sessionService from "../services/sessionService";
 import userService from "../services/userService";
 import ProfileCard from "../components/Profile/ProfileCard";
@@ -16,6 +17,8 @@ const DEMO_VIDEOS = [
 const TutorDetail = () => {
     const { id } = useParams();
     const { user } = useAuth();
+    const { getOrCreateConversation } = useChat();
+    const navigate = useNavigate();
     const [tutor, setTutor] = useState(null);
     const [reviews, setReviews] = useState([]);
     const [activeVideo, setActiveVideo] = useState(0);
@@ -29,11 +32,21 @@ const TutorDetail = () => {
 
     const handleSubmitReview = async () => {
         if (!newReview.comment) { toast.error("Please write a comment."); return; }
-        const created = await userService.submitReview({ tutorId: id, ...newReview });
-        setReviews((r) => [{ ...created, reviewer: user?.name || "Anonymous", date: new Date().toISOString().split("T")[0] }, ...r]);
-        toast.success("Review submitted!");
+        try {
+            const created = await userService.submitReview({ tutorId: id, ...newReview });
+            setReviews((r) => [{ ...created, reviewer: user?.name || "Anonymous", date: new Date().toISOString().split("T")[0] }, ...r]);
+            toast.success("Review submitted!");
+        } catch (err) {
+            toast.error(err?.response?.data?.message || "Failed to submit review.");
+        }
         setReviewModal(false);
         setNewReview({ rating: 5, comment: "" });
+    };
+
+    const handleMessage = async () => {
+        if (!user) { navigate("/login"); return; }
+        await getOrCreateConversation(id);
+        navigate("/chat");
     };
 
     if (!tutor) return (
@@ -65,9 +78,9 @@ const TutorDetail = () => {
                                 Sign Up to Book
                             </Link>
                         )}
-                        <Link to="/chat" className="btn-secondary w-full text-center">
+                        <button onClick={handleMessage} className="btn-secondary w-full text-center">
                             💬 Send Message
-                        </Link>
+                        </button>
                     </div>
                 </div>
 

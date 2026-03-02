@@ -1,6 +1,6 @@
 const express = require("express");
 const router = express.Router();
-const { submitRating, getTutorRatings, getSessionRating } = require("../controllers/ratingController");
+const { submitRating, getTutorRatings, getSessionRating, submitFreeRating } = require("../controllers/ratingController");
 const { protect } = require("../middleware/authMiddleware");
 
 // POST /api/ratings  — submit a rating (learner, after session complete)
@@ -11,5 +11,8 @@ router.get("/tutor/:tutorId", getTutorRatings);
 
 // GET  /api/ratings/session/:sessionId  — rating for a specific session
 router.get("/session/:sessionId", protect, getSessionRating);
+
+// POST /api/ratings/free  — submit a review for a tutor (no session required)
+router.post("/free", protect, submitFreeRating);
 
 module.exports = router;

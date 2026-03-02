@@ -1,70 +1,124 @@
-import React, { createContext, useContext, useState, useCallback } from "react";
+import React, { createContext, useContext, useState, useCallback, useEffect } from "react";
+import axios from "axios";
+
+const API_BASE = process.env.REACT_APP_API_URL || "http://localhost:5000/api";
+const api = axios.create({ baseURL: API_BASE });
+api.interceptors.request.use((config) => {
+    const token = localStorage.getItem("gs_token");
+    if (token) config.headers.Authorization = `Bearer ${token}`;
+    return config;
+});
 
 const ChatContext = createContext(null);
 
-// Demo messages for UI
-const DEMO_MESSAGES = [
-    { id: 1, senderId: "tutor1", text: "Hi! I'm ready to help you with your React questions.", time: "10:00 AM", read: true },
-    { id: 2, senderId: "me", text: "Great! Can we schedule a session for tomorrow?", time: "10:02 AM", read: true },
-    { id: 3, senderId: "tutor1", text: "Absolutely! How about 3 PM?", time: "10:03 AM", read: false },
-];
-
-const DEMO_CONVERSATIONS = [
-    {
-        id: "conv1",
-        participant: { id: "tutor1", name: "Sarah Chen", avatar: null, skill: "React & Node.js", online: true },
-        lastMessage: "Absolutely! How about 3 PM?",
-        lastTime: "10:03 AM",
-        unread: 1,
-        messages: DEMO_MESSAGES,
-    },
-    {
-        id: "conv2",
-        participant: { id: "tutor2", name: "Alex Kumar", avatar: null, skill: "Python & ML", online: false },
-        lastMessage: "Your assignment feedback is ready.",
-        lastTime: "Yesterday",
-        unread: 0,
-        messages: [
-            { id: 1, senderId: "tutor2", text: "Your assignment feedback is ready.", time: "Yesterday", read: true },
-        ],
-    },
-    {
-        id: "conv3",
-        participant: { id: "tutor3", name: "Maria López", avatar: null, skill: "UI/UX Design", online: true },
-        lastMessage: "See you at the session!",
-        lastTime: "Mon",
-        unread: 0,
-        messages: [
-            { id: 1, senderId: "me", text: "Looking forward to our design session.", time: "Mon", read: true },
-            { id: 2, senderId: "tutor3", text: "See you at the session!", time: "Mon", read: true },
-        ],
-    },
-];
-
 export const ChatProvider = ({ children }) => {
-    const [conversations, setConversations] = useState(DEMO_CONVERSATIONS);
+    const [conversations, setConversations] = useState([]);
     const [activeConvId, setActiveConvId] = useState(null);
+    const [messagesMap, setMessagesMap] = useState({}); // convId → messages[]
+    const [loading, setLoading] = useState(false);
 
-    const activeConversation = conversations.find((c) => c.id === activeConvId) || null;
+    const token = localStorage.getItem("gs_token");
 
-    const sendMessage = useCallback((convId, text) => {
+    // ── Load conversations on mount (and when auth changes) ──────────────────
+    useEffect(() => {
+        if (!token) {
+            setConversations([]);
+            return;
+        }
+        setLoading(true);
+        api.get("/chat")
+            .then(({ data }) => {
+                const convs = (data.data || []).map((c) => ({
+                    ...c,
+                    lastTime: c.lastTime ? new Date(c.lastTime).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "",
+                }));
+                setConversations(convs);
+            })
+            .catch(() => setConversations([]))
+            .finally(() => setLoading(false));
+    }, [token]);
+
+    // ── Load messages when active conversation changes ────────────────────────
+    useEffect(() => {
+        if (!activeConvId || messagesMap[activeConvId]) return;
+        api.get(`/chat/${activeConvId}/messages`)
+            .then(({ data }) => {
+                const msgs = (data.data || []).map((m) => ({
+                    id: m._id,
+                    senderId: m.sender?._id,
+                    senderName: m.sender?.name,
+                    text: m.text,
+                    time: new Date(m.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+                    read: m.read,
+                }));
+                setMessagesMap((prev) => ({ ...prev, [activeConvId]: msgs }));
+                // Mark as read — reset unread on the conversation in local state
+                setConversations((prev) =>
+                    prev.map((c) => (c.id === activeConvId ? { ...c, unread: 0 } : c))
+                );
+            })
+            .catch(() => { });
+    }, [activeConvId, messagesMap]);
+
+    const activeConversation = activeConvId
+        ? {
+            ...conversations.find((c) => c.id === activeConvId),
+            messages: messagesMap[activeConvId] || [],
+        }
+        : null;
+
+    // ── Send a message ────────────────────────────────────────────────────────
+    const sendMessage = useCallback(async (convId, text) => {
         if (!text.trim()) return;
-        const newMsg = {
-            id: Date.now(),
-            senderId: "me",
-            text: text.trim(),
-            time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-            read: false,
-        };
-        setConversations((prev) =>
-            prev.map((c) =>
-                c.id === convId
-                    ? { ...c, messages: [...c.messages, newMsg], lastMessage: text.trim(), lastTime: "Just now" }
-                    : c
-            )
-        );
+        try {
+            const { data } = await api.post(`/chat/${convId}/messages`, { text });
+            const m = data.data;
+            const newMsg = {
+                id: m._id,
+                senderId: m.sender?._id,
+                senderName: m.sender?.name,
+                text: m.text,
+                time: new Date(m.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+                read: false,
+            };
+            setMessagesMap((prev) => ({
+                ...prev,
+                [convId]: [...(prev[convId] || []), newMsg],
+            }));
+            setConversations((prev) =>
+                prev.map((c) =>
+                    c.id === convId
+                        ? { ...c, lastMessage: text.trim(), lastTime: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) }
+                        : c
+                )
+            );
+        } catch (err) {
+            console.error("sendMessage error:", err);
+        }
     }, []);
 
+    // ── Get or create a conversation (from tutor profile "Send Message") ─────
+    const getOrCreateConversation = useCallback(async (participantId) => {
+        try {
+            const { data } = await api.post("/chat/conversations", { participantId });
+            const conv = data.data;
+            setConversations((prev) => {
+                const exists = prev.find((c) => c.id === conv.id);
+                if (exists) return prev;
+                return [{
+                    ...conv,
+                    lastTime: conv.lastTime ? new Date(conv.lastTime).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "",
+                }, ...prev];
+            });
+            setActiveConvId(conv.id);
+            return conv;
+        } catch (err) {
+            console.error("getOrCreateConversation error:", err);
+            return null;
+        }
+    }, []);
+
+    // ── Mark read (local only — API marks read when messages are fetched) ────
     const markRead = useCallback((convId) => {
         setConversations((prev) =>
             prev.map((c) => (c.id === convId ? { ...c, unread: 0 } : c))
@@ -72,7 +126,18 @@ export const ChatProvider = ({ children }) => {
     }, []);
 
     return (
-        <ChatContext.Provider value={{ conversations, activeConvId, setActiveConvId, activeConversation, sendMessage, markRead }}>
+        <ChatContext.Provider
+            value={{
+                conversations,
+                activeConvId,
+                setActiveConvId,
+                activeConversation,
+                sendMessage,
+                markRead,
+                getOrCreateConversation,
+                loading,
+            }}
+        >
             {children}
         </ChatContext.Provider>
     );

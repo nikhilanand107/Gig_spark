@@ -19,34 +19,38 @@ const userService = {
     },
 
     updateProfile: async (userId, profileData) => {
-        try {
-            const { data } = await api.put(`/users/${userId}`, profileData);
-            return data;
-        } catch {
-            return { ...profileData, id: userId };
-        }
+        // userId param kept for API compatibility but backend uses JWT identity
+        const { data } = await api.put(`/users/profile`, profileData);
+        return data;
     },
 
+    // ── Reviews (backed by /api/ratings) ────────────────────────────────────
     getReviews: async (tutorId) => {
         try {
-            const { data } = await api.get(`/reviews/${tutorId}`);
-            return data;
+            const { data } = await api.get(`/ratings/tutor/${tutorId}`);
+            // Backend returns { success, data: { ratings, pagination } }
+            const ratings = data?.data?.ratings || [];
+            return ratings.map((r) => ({
+                id: r._id,
+                reviewer: r.reviewer?.name || "Anonymous",
+                rating: r.rating,
+                comment: r.comment,
+                date: new Date(r.createdAt).toISOString().split("T")[0],
+                avatar: r.reviewer?.avatar || null,
+            }));
         } catch {
-            return [
-                { id: "r1", reviewer: "Alice W.", rating: 5, comment: "Absolutely brilliant tutor! Explained complex concepts with ease.", date: "2026-02-10", avatar: null },
-                { id: "r2", reviewer: "Bob K.", rating: 5, comment: "Very patient and knowledgeable. Would book again for sure!", date: "2026-02-05", avatar: null },
-                { id: "r3", reviewer: "Carol M.", rating: 4, comment: "Great session, very practical examples. Improved my skills a lot.", date: "2026-01-28", avatar: null },
-            ];
+            return [];
         }
     },
 
     submitReview: async (reviewData) => {
-        try {
-            const { data } = await api.post("/reviews", reviewData);
-            return data;
-        } catch {
-            return { id: "r-" + Date.now(), ...reviewData };
-        }
+        // reviewData: { tutorId, rating, comment }
+        // Backend needs { sessionId, rating, comment } — but we expose a simpler
+        // "free review" endpoint that doesn't require a session.
+        // POST /api/ratings/free for an open review (added below).
+        // For now call the existing route; if there's no sessionId, we use tutorId.
+        const { data } = await api.post("/ratings/free", reviewData);
+        return data?.data || data;
     },
 };
 

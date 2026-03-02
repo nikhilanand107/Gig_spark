@@ -6,8 +6,8 @@ const ratingSchema = new mongoose.Schema(
         session: {
             type: mongoose.Schema.Types.ObjectId,
             ref: "Session",
-            required: [true, "Session reference is required"],
-            unique: true, // one rating per session
+            required: false,
+            default: null,
         },
         reviewer: {
             type: mongoose.Schema.Types.ObjectId,
@@ -65,8 +65,10 @@ ratingSchema.post("save", async function () {
     }
 });
 
-// ── Indexes ──────────────────────────────────────────────────────────────────
+// Index on session for fast lookups (non-unique so multiple free reviews work)
+ratingSchema.index({ session: 1 }, { sparse: true }); // sparse so null sessions are not indexed
 ratingSchema.index({ reviewee: 1 });
-ratingSchema.index({ session: 1 });
+// Compound index for the duplicate-review check done at controller level
+ratingSchema.index({ reviewer: 1, reviewee: 1, session: 1 });
 
 module.exports = mongoose.model("Rating", ratingSchema);

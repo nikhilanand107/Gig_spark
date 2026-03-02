@@ -56,13 +56,25 @@ const ChatWindow = () => {
                             </div>
                             <div className="flex-1 min-w-0">
                                 <div className="flex items-center justify-between">
-                                    <span className="font-semibold text-sm text-gray-900 truncate">{conv.participant.name}</span>
-                                    <span className="text-xs text-gray-400 ml-2 flex-shrink-0">{conv.lastTime}</span>
+                                    <span className="font-semibold text-sm text-gray-900 truncate">{String(conv.participant.name || "")}</span>
+                                    <span className="text-xs text-gray-400 ml-2 flex-shrink-0">
+                                        {(() => {
+                                            try {
+                                                if (!conv.lastTime) return "";
+                                                if (typeof conv.lastTime === 'object') {
+                                                    return new Date(conv.lastTime).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+                                                }
+                                                return String(conv.lastTime);
+                                            } catch (e) {
+                                                return "";
+                                            }
+                                        })()}
+                                    </span>
                                 </div>
                                 <p className="text-xs text-gray-500 truncate mt-0.5">{conv.lastMessage}</p>
                             </div>
                             {conv.unread > 0 && (
-                                <span className="w-5 h-5 rounded-full bg-primary-500 text-white text-[10px] font-bold flex items-center justify-center flex-shrink-0">{conv.unread}</span>
+                                <span className="w-5 h-5 rounded-full bg-primary-500 text-white text-[10px] font-bold flex items-center justify-center flex-shrink-0">{String(conv.unread)}</span>
                             )}
                         </button>
                     ))}
@@ -76,8 +88,8 @@ const ChatWindow = () => {
                     <div className="flex items-center gap-3 p-4 border-b border-gray-100">
                         <AvatarMini name={activeConversation.participant.name} />
                         <div>
-                            <p className="font-bold text-gray-900 text-sm">{activeConversation.participant.name}</p>
-                            <p className="text-xs text-gray-400">{activeConversation.participant.skill}</p>
+                            <p className="font-bold text-gray-900 text-sm">{String(activeConversation.participant.name || "")}</p>
+                            <p className="text-xs text-gray-400">{String(activeConversation.participant.skill || "")}</p>
                         </div>
                         <div className="ml-auto flex gap-2">
                             <button className="btn-ghost p-2 text-gray-400 hover:text-primary-600">
@@ -91,7 +103,7 @@ const ChatWindow = () => {
                     {/* Messages */}
                     <div className="flex-1 overflow-y-auto p-4 space-y-2">
                         {activeConversation.messages.map((msg) => (
-                            <MessageBubble key={msg.id} message={msg} isMe={msg.senderId === "me"} senderName={activeConversation.participant.name} />
+                            <MessageBubble key={msg.id} message={msg} isMe={msg.senderId === user?._id} senderName={activeConversation.participant.name} />
                         ))}
                         <div ref={bottomRef} />
                     </div>
