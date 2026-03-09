@@ -47,15 +47,17 @@ const TutorDetail = () => {
         // Check if user has booked this tutor
         if (user && id) {
             sessionService.getUserSessions().then(sessions => {
-                const booked = sessions.some(s => {
+                const allSessions = sessions.filter(s => {
                     const tId = s.tutor?._id ? String(s.tutor._id) : String(s.tutor);
-                    return tId === String(id) && s.status === "confirmed";
+                    return tId === String(id);
                 });
-                setWasBooked(booked);
 
-                // If booked, redirect to chat automatically as requested
-                if (booked) {
-                    console.log("User already booked this tutor. Redirecting to chat...");
+                const activeSession = allSessions.find(s => ["pending", "confirmed"].includes(s.status));
+                setWasBooked(allSessions.length > 0);
+
+                // Only auto-redirect if there is an ACTIVE session (pending/confirmed)
+                if (activeSession) {
+                    console.log("User has an active session with this tutor. Redirecting to chat...");
                     getOrCreateConversation(id).then(() => {
                         navigate("/chat");
                     });

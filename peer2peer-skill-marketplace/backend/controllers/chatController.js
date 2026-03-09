@@ -166,7 +166,7 @@ const getOrCreateConversation = async (req, res, next) => {
                 { learner: userId, tutor: participantId },
                 { learner: participantId, tutor: userId },
             ],
-            status: "confirmed",
+            status: { $in: ["pending", "confirmed", "completed", "rescheduled"] },
         });
 
         if (!hasBooking && req.user.role !== "admin") {

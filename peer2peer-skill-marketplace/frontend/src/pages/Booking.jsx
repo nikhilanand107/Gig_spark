@@ -17,12 +17,12 @@ const Booking = () => {
 
     useEffect(() => {
         sessionService.getTutorById(tutorId).then((data) => {
-            if (!data) {
+            if (data && data.tutor) {
+                setTutor(data.tutor);
+            } else {
                 toast.error("Tutor not found. Please select a tutor from the list.");
                 navigate("/tutors");
-                return;
             }
-            setTutor(data);
         });
     }, [tutorId, navigate]);
 

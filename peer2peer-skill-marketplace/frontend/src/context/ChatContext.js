@@ -20,23 +20,32 @@ export const ChatProvider = ({ children }) => {
     const token = localStorage.getItem("gs_token");
 
     // ── Load conversations on mount (and when auth changes) ──────────────────
-    useEffect(() => {
+    const fetchConversations = useCallback(() => {
         if (!token) {
             setConversations([]);
             return;
         }
-        setLoading(true);
         api.get("/chat")
             .then(({ data }) => {
                 const convs = (data.data || []).map((c) => ({
                     ...c,
                     lastTime: c.lastTime ? new Date(c.lastTime).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "",
                 }));
+                // Only update if data changed (naive check by length or lastMessage) 
+                // In real app, might want deep compare, but this is better than nothing
                 setConversations(convs);
             })
-            .catch(() => setConversations([]))
-            .finally(() => setLoading(false));
+            .catch(() => setConversations([]));
     }, [token]);
+
+    useEffect(() => {
+        setLoading(true);
+        fetchConversations();
+        setLoading(false);
+
+        const interval = setInterval(fetchConversations, 10000); // 10s poll
+        return () => clearInterval(interval);
+    }, [fetchConversations]);
 
     // ── Load messages when active conversation changes ────────────────────────
     useEffect(() => {

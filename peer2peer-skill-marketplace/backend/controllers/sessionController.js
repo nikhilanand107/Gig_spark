@@ -353,11 +353,41 @@ const confirmSessionCompletion = async (req, res, next) => {
     }
 };
 
+/**
+ * @desc   Mark session as paid (simple simulation)
+ * @route  PATCH /api/sessions/:id/pay
+ * @access Private
+ */
+const markSessionAsPaid = async (req, res, next) => {
+    try {
+        const session = await Session.findById(req.params.id);
+        if (!session) return res.status(404).json({ success: false, message: "Session not found." });
+
+        session.paymentStatus = "paid";
+        // session.status = "confirmed"; // Removed auto-confirm
+        await session.save();
+
+        const populated = await session.populate("learner", "name");
+        await Notification.create({
+            recipient: session.tutor,
+            sender: session.learner,
+            type: "session_completed",
+            session: session._id,
+            message: `Learner ${populated.learner.name} has marked the session on "${session.skill}" as paid manually.`,
+        }).catch(err => console.error("Notification failed:", err));
+
+        return res.json({ success: true, message: "Session marked as paid.", data: session });
+    } catch (err) {
+        next(err);
+    }
+};
+
 module.exports = {
     bookSession,
     getMySessions,
     getSessionById,
     updateSessionStatus,
+    markSessionAsPaid,
     cancelSession,
     requestSessionCompletion,
     confirmSessionCompletion

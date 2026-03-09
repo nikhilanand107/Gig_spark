@@ -10,6 +10,10 @@ const VideoCallFrame = ({ channelName, onClose, isTutor, sessionId }) => {
     const [remoteUser, setRemoteUser] = useState(null);
     const [muted, setMuted] = useState(false);
     const [videoOff, setVideoOff] = useState(false);
+    const [renderError, setRenderError] = useState(null);
+    const [publishStatus, setPublishStatus] = useState("idle"); // idle, joining, publishing, published, error
+    const [remoteCount, setRemoteCount] = useState(0);
+    const isBrave = navigator.brave !== undefined;
 
     const joinedRef = useRef(false);
     const initRef = useRef(false);
@@ -22,46 +26,87 @@ const VideoCallFrame = ({ channelName, onClose, isTutor, sessionId }) => {
 
         const init = async () => {
             console.log("Initializing Agora call for channel:", channelName);
+            setPublishStatus("joining");
             try {
                 const { localVideoTrack } = await agoraService.join(channelName);
+                if (!isMounted) return;
 
-                if (!isMounted) {
-                    console.log("Component unmounted during join, leaving immediately");
-                    await agoraService.leave();
-                    initRef.current = false;
-                    return;
-                }
+                setPublishStatus("published");
 
                 joinedRef.current = true;
                 console.log("Joined Agora channel successfully");
 
-                if (localVideoRef.current) {
-                    localVideoTrack.play(localVideoRef.current);
-                }
+                // Robust rendering logic
+                const playLocalVideo = () => {
+                    if (localVideoRef.current && localVideoTrack) {
+                        console.log("Playing local video track in ref component");
+                        try {
+                            localVideoTrack.play(localVideoRef.current);
+                            setRenderError(null);
+                        } catch (renderErr) {
+                            console.error("Local video render error:", renderErr);
+                            setRenderError(renderErr.message || "Render failed");
+                        }
+                    } else {
+                        console.warn("localVideoRef not available yet, retrying in 500ms");
+                        setTimeout(playLocalVideo, 500);
+                    }
+                };
+
+                playLocalVideo();
                 setJoined(true);
+
+                // Check for existing users already in channel
+                const currentRemoteUsers = agoraService.getRemoteUsers();
+                if (currentRemoteUsers.length > 0) {
+                    console.log("Found existing remote users:", currentRemoteUsers.length);
+                    setRemoteCount(currentRemoteUsers.length);
+                    // Handle subscription for users already there
+                    currentRemoteUsers.forEach(async (user) => {
+                        if (user.hasVideo) {
+                            await agoraService.subscribe(user, "video");
+                            setRemoteUser(user);
+                            setTimeout(() => {
+                                if (isMounted && remoteVideoRef.current) {
+                                    user.videoTrack.play(remoteVideoRef.current);
+                                }
+                            }, 100);
+                        }
+                        if (user.hasAudio) {
+                            await agoraService.subscribe(user, "audio");
+                            user.audioTrack.play();
+                        }
+                    });
+                }
 
                 agoraService.onUserPublished(async (user, mediaType) => {
                     if (!isMounted) return;
 
-                    console.log("Remote user published:", user.uid, mediaType);
-                    await agoraService.subscribe(user, mediaType);
+                    try {
+                        console.log("Remote user published:", user.uid, mediaType);
+                        setRemoteCount(agoraService.getRemoteUsers().length);
+                        await agoraService.subscribe(user, mediaType);
 
-                    if (mediaType === "video") {
-                        setRemoteUser(user);
-                        setTimeout(() => {
-                            if (isMounted && remoteVideoRef.current) {
-                                user.videoTrack.play(remoteVideoRef.current);
-                                console.log("Playing remote video for user:", user.uid);
-                            }
-                        }, 100);
-                    }
-                    if (mediaType === "audio") {
-                        user.audioTrack.play();
+                        if (mediaType === "video") {
+                            setRemoteUser(user);
+                            setTimeout(() => {
+                                if (isMounted && remoteVideoRef.current) {
+                                    user.videoTrack.play(remoteVideoRef.current);
+                                    console.log("Playing remote video for user:", user.uid);
+                                }
+                            }, 100);
+                        }
+                        if (mediaType === "audio") {
+                            user.audioTrack.play();
+                        }
+                    } catch (err) {
+                        console.error("Error in onUserPublished:", err);
                     }
                 });
 
                 agoraService.onUserUnpublished((user) => {
                     console.log("Remote user unpublished:", user.uid);
+                    setRemoteCount(agoraService.getRemoteUsers().length);
                     if (isMounted && user.uid === remoteUser?.uid) {
                         setRemoteUser(null);
                     }
@@ -69,9 +114,18 @@ const VideoCallFrame = ({ channelName, onClose, isTutor, sessionId }) => {
             } catch (err) {
                 if (isMounted) {
                     console.error("Agora initialization error:", err);
-                    const errorMsg = err?.message || err?.code || "Unknown error";
+                    setPublishStatus("error");
+
+                    let errorMsg = err?.message || err?.code || "Unknown error";
+                    if (err.name === "NotReadableError" || errorMsg.includes("NotReadableError")) {
+                        errorMsg = "Your camera is already in use by another application or browser tab.";
+                    } else if (err.name === "PermissionDeniedError" || errorMsg.includes("PermissionDeniedError")) {
+                        errorMsg = "Browser blocked camera access. Please check permissions.";
+                    }
+
                     toast.error(`Could not start video call: ${errorMsg}`);
-                    onClose();
+                    setRenderError(errorMsg);
+                    // Don't close immediately so they can read the error in PiP
                 }
                 initRef.current = false;
             }
@@ -82,12 +136,17 @@ const VideoCallFrame = ({ channelName, onClose, isTutor, sessionId }) => {
         return () => {
             isMounted = false;
             const cleanup = async () => {
-                if (joinedRef.current) {
-                    console.log("Cleaning up Agora session...");
-                    await agoraService.leave();
-                    joinedRef.current = false;
+                try {
+                    if (joinedRef.current) {
+                        console.log("Cleaning up Agora session...");
+                        await agoraService.leave();
+                        joinedRef.current = false;
+                    }
+                } catch (err) {
+                    console.error("Agora cleanup error:", err);
+                } finally {
+                    initRef.current = false;
                 }
-                initRef.current = false;
             };
             cleanup();
         };
@@ -107,12 +166,30 @@ const VideoCallFrame = ({ channelName, onClose, isTutor, sessionId }) => {
         }
     };
 
+    const handleRefreshCamera = async () => {
+        try {
+            console.log("Refreshing camera track via service...");
+            const track = await agoraService.refreshVideoTrack();
+            if (localVideoRef.current) {
+                track.play(localVideoRef.current);
+            }
+            setVideoOff(false);
+            toast.success("Camera refreshed");
+        } catch (err) {
+            console.error("Refresh camera error:", err);
+            toast.error("Could not refresh camera");
+        }
+    };
+
     const handleCompleteSession = async () => {
         try {
+            console.log("VideoCallFrame: Requesting session completion for:", sessionId);
             await sessionService.requestSessionCompletion(sessionId);
             toast.success("Completion request sent to learner");
         } catch (err) {
-            toast.error("Failed to send completion request");
+            console.error("VideoCallFrame: Failed to complete session:", err);
+            const msg = err.response?.data?.message || "Failed to send completion request";
+            toast.error(msg);
         }
     };
 
@@ -128,19 +205,55 @@ const VideoCallFrame = ({ channelName, onClose, isTutor, sessionId }) => {
                                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z" />
                                 </svg>
                             </div>
-                            <p className="font-medium">Waiting for participant...</p>
+                            <p className="font-medium text-gray-400">Waiting for participant...</p>
                         </div>
                     )}
                 </div>
 
-                {/* Local Video (PiP) */}
+                {/* Connection Status Indicators */}
+                <div className="absolute top-6 left-6 flex items-center gap-4 z-20">
+                    <div className="flex items-center gap-2 px-3 py-1.5 bg-black/40 backdrop-blur-md rounded-full border border-white/10">
+                        <div className={`w-2 h-2 rounded-full ${publishStatus === "published" ? "bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.5)]" :
+                                publishStatus === "error" ? "bg-red-500" : "bg-yellow-500 animate-pulse"
+                            }`} />
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-white/80">
+                            {publishStatus === "published" ? "Live" : publishStatus}
+                        </span>
+                    </div>
+
+                    {remoteCount > 0 && (
+                        <div className="flex items-center gap-2 px-3 py-1.5 bg-blue-500/20 backdrop-blur-md rounded-full border border-blue-500/30">
+                            <svg className="w-3 h-3 text-blue-400" fill="currentColor" viewBox="0 0 20 20">
+                                <path d="M9 6a3 3 0 11-6 0 3 3 0 016 0zM17 6a3 3 0 11-6 0 3 3 0 016 0zM12.93 17c.046-.327.07-.66.07-1a6.97 6.97 0 00-1.5-4.33A5 5 0 0119 16v1h-6.07zM6 11a5 5 0 015 5v1H1v-1a5 5 0 015-5z" />
+                            </svg>
+                            <span className="text-[10px] font-bold text-blue-200">{remoteCount} participant(s)</span>
+                        </div>
+                    )}
+                </div>
+
+                {/* Brave Specific Warning */}
+                {isBrave && publishStatus !== "published" && (
+                    <div className="absolute top-20 left-6 max-w-xs bg-orange-500/20 backdrop-blur-md border border-orange-500/50 p-3 rounded-xl z-20">
+                        <div className="flex items-start gap-2">
+                            <span className="text-orange-500 mt-0.5">⚠️</span>
+                            <div>
+                                <p className="text-[11px] font-bold text-orange-200 uppercase mb-1">Brave detected</p>
+                                <p className="text-[10px] text-orange-100/80 leading-relaxed">
+                                    If your video isn't appearing, please **Disable Shields** (Lion icon) for this site.
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+                )}
+
                 <div className="absolute top-6 right-6 w-48 aspect-video bg-black rounded-2xl overflow-hidden border-2 border-primary-500 shadow-lg ring-4 ring-black/20">
                     <div ref={localVideoRef} className="w-full h-full scale-x-[-1]" />
-                    {videoOff && (
-                        <div className="absolute inset-0 bg-gray-800 flex items-center justify-center">
-                            <svg className="w-6 h-6 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    {(videoOff || renderError) && (
+                        <div className="absolute inset-0 bg-gray-800 flex flex-col items-center justify-center p-2 text-center text-xs text-gray-400">
+                            <svg className="w-6 h-6 mb-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 10l4.553-2.069A1 1 0 0121 8.82V15.18a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
                             </svg>
+                            <p>{renderError ? `Error: ${renderError}` : "Camera Off"}</p>
                         </div>
                     )}
                 </div>
@@ -161,12 +274,23 @@ const VideoCallFrame = ({ channelName, onClose, isTutor, sessionId }) => {
                     <button
                         onClick={handleToggleVideo}
                         className={`p-4 rounded-full transition-all ${videoOff ? "bg-red-500 text-white" : "bg-white/10 text-white hover:bg-white/20"}`}
+                        title={videoOff ? "Turn Video On" : "Turn Video Off"}
                     >
                         {videoOff ? (
                             <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 10l4.553-2.069A1 1 0 0121 8.82V15.18a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 3l18 18" /></svg>
                         ) : (
                             <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 10l4.553-2.069A1 1 0 0121 8.82V15.18a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" /></svg>
                         )}
+                    </button>
+
+                    <button
+                        onClick={handleRefreshCamera}
+                        className="p-4 rounded-full bg-white/10 text-white hover:bg-white/20 transition-all"
+                        title="Refresh Camera"
+                    >
+                        <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                        </svg>
                     </button>
 
                     <div className="w-px h-8 bg-white/10 mx-2" />

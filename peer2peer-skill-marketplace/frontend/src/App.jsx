@@ -7,6 +7,7 @@ import { ChatProvider } from "./context/ChatContext";
 
 import Navbar from "./components/Navbar";
 import Footer from "./components/Footer";
+import SessionCompletionPopup from "./components/Chat/SessionCompletionPopup";
 
 import Home from "./pages/Home";
 import TutorList from "./pages/TutorList";
@@ -31,6 +32,7 @@ const AppRoutes = () => {
     return (
         <div className="flex flex-col min-h-screen">
             <Navbar />
+            <SessionCompletionPopup />
             <main className="flex-1">
                 <Routes>
                     <Route path="/" element={<Home />} />

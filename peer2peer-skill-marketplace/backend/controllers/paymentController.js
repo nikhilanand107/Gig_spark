@@ -2,6 +2,7 @@ const crypto = require("crypto");
 const Razorpay = require("razorpay");
 const stripe = require("stripe")(process.env.STRIPE_SECRET_KEY || "sk_test_placeholder");
 const Session = require("../models/Session");
+const Notification = require("../models/Notification");
 const { sendEmail, emailTemplates } = require("../utils/sendEmail");
 
 // ── Razorpay instance ─────────────────────────────────────────────────────────
@@ -92,6 +93,15 @@ const verifyRazorpayPayment = async (req, res, next) => {
         session.paymentId = razorpay_payment_id;
         await session.save();
 
+        // ── Fire in-app notification to tutor ─────────────────────────────────
+        await Notification.create({
+            recipient: session.tutor._id,
+            sender: session.learner._id,
+            type: "session_completed", // Or a new type if we want specific "payment_received"
+            session: session._id,
+            message: `Learner ${session.learner.name} has paid for the session on "${session.skill}". Status is now confirmed.`,
+        }).catch(err => console.error("Notification failed:", err));
+
         // Send receipt email
         const receiptTmpl = emailTemplates.paymentReceipt(
             session.learner.name,
@@ -170,6 +180,15 @@ const stripeWebhook = async (req, res, next) => {
                     session.status = "confirmed";
                     session.paymentId = intent.id;
                     await session.save();
+
+                    // ── Fire in-app notification to tutor ─────────────────────────────────
+                    await Notification.create({
+                        recipient: session.tutor._id,
+                        sender: session.learner._id,
+                        type: "session_completed",
+                        session: session._id,
+                        message: `Learner ${session.learner.name} has paid for the session on "${session.skill}" via Stripe.`,
+                    }).catch(err => console.error("Notification failed:", err));
 
                     const receiptTmpl = emailTemplates.paymentReceipt(
                         session.learner.name,

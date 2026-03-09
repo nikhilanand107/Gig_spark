@@ -8,6 +8,7 @@ const {
     cancelSession,
     requestSessionCompletion,
     confirmSessionCompletion,
+    markSessionAsPaid,
 } = require("../controllers/sessionController");
 const { protect } = require("../middleware/authMiddleware");
 
@@ -22,6 +23,9 @@ router.get("/:id", protect, getSessionById);
 
 // PATCH /api/sessions/:id/status  — update status (confirm/complete/cancel)
 router.patch("/:id/status", protect, updateSessionStatus);
+
+// PATCH /api/sessions/:id/pay — mark as paid
+router.patch("/:id/pay", protect, markSessionAsPaid);
 
 // DELETE /api/sessions/:id  — cancel session
 router.delete("/id", protect, cancelSession);

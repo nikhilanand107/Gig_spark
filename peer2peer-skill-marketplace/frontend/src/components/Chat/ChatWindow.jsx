@@ -32,21 +32,31 @@ const ChatWindow = () => {
         if (activeConvId) markRead(activeConvId);
     }, [activeConvId, markRead]);
 
+    const handleCloseVideoCall = useCallback(() => {
+        setShowVideoCall(false);
+    }, []);
+
     // Fetch confirmed session between participants
     useEffect(() => {
         const fetchActiveSession = async () => {
             if (!activeConversation || !activeConversation.participant) return;
             const targetId = String(activeConversation.participant.id);
-            console.log("ChatWindow: Looking for session with:", targetId);
 
+            // If we already have the correct session, don't re-fetch
+            if (activeSession) {
+                const lId = activeSession.learner?._id ? String(activeSession.learner._id) : String(activeSession.learner);
+                const tId = activeSession.tutor?._id ? String(activeSession.tutor._id) : String(activeSession.tutor);
+                if (lId === targetId || tId === targetId) return;
+            }
+
+            console.log("ChatWindow: Looking for session with:", targetId);
             try {
                 const sessions = await sessionService.getUserSessions();
-
                 const found = sessions.find(s => {
                     const lId = s.learner?._id ? String(s.learner._id) : String(s.learner);
                     const tId = s.tutor?._id ? String(s.tutor._id) : String(s.tutor);
                     const matches = (lId === targetId || tId === targetId);
-                    return matches && (s.status === "confirmed" || s.status === "completed");
+                    return matches && (s.status === "confirmed" || s.status === "completed" || s.paymentStatus === "paid");
                 });
 
                 console.log("ChatWindow: Active session status:", found ? found.status : "None");
@@ -58,7 +68,7 @@ const ChatWindow = () => {
         };
 
         fetchActiveSession();
-    }, [activeConversation]);
+    }, [activeConversation?.participant?.id]); // Only re-run if the participant changes
 
     const handleSend = (e) => {
         e.preventDefault();
@@ -125,8 +135,8 @@ const ChatWindow = () => {
                         </div>
                         <div className="ml-auto flex gap-2">
                             {activeSession &&
-                                activeSession.status === "confirmed" &&
-                                activeSession.paymentStatus === "paid" && (
+                                activeSession.status !== "completed" &&
+                                (activeSession.status === "confirmed" || activeSession.paymentStatus === "paid") && (
                                     <button
                                         onClick={() => {
                                             console.log("Starting call on channel:", activeSession._id);
@@ -168,12 +178,12 @@ const ChatWindow = () => {
                     </form>
 
                     {/* Video Call Overlay */}
-                    {showVideoCall && (
+                    {showVideoCall && activeSession?._id && (
                         <VideoCallFrame
-                            channelName={activeSession?._id}
-                            sessionId={activeSession?._id}
+                            channelName={String(activeSession._id)}
+                            sessionId={String(activeSession._id)}
                             isTutor={user?.role === "tutor"}
-                            onClose={() => setShowVideoCall(false)}
+                            onClose={handleCloseVideoCall}
                         />
                     )}
                 </div>

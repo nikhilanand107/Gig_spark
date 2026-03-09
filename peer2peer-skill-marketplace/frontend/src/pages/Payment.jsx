@@ -1,10 +1,12 @@
 import React, { useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
+import { useChat } from "../context/ChatContext";
+import sessionService from "../services/sessionService";
 
 const DEMO_SESSION = {
     id: "sess-demo",
-    tutor: { name: "Sarah Chen", skill: "React & Node.js" },
+    tutor: { _id: "t1", name: "Sarah Chen", skill: "React & Node.js" },
     date: "March 5, 2026",
     time: "3:00 PM",
     duration: "60 min",
@@ -14,12 +16,50 @@ const DEMO_SESSION = {
 const Payment = () => {
     const { sessionId } = useParams();
     const navigate = useNavigate();
+    const { getOrCreateConversation } = useChat();
     const [method, setMethod] = useState("card");
     const [card, setCard] = useState({ number: "", name: "", expiry: "", cvc: "" });
     const [loading, setLoading] = useState(false);
     const [paid, setPaid] = useState(false);
+    const [session, setSession] = useState(DEMO_SESSION);
 
-    const session = DEMO_SESSION;
+    React.useEffect(() => {
+        if (sessionId && sessionId !== "sess-demo") {
+            sessionService.getSessionById(sessionId).then((data) => {
+                if (data) {
+                    setSession({
+                        ...data,
+                        tutor: data.tutor || { name: "Expert Tutor" },
+                        date: new Date(data.scheduledAt).toLocaleDateString(),
+                        time: new Date(data.scheduledAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+                        duration: `${data.duration} min`,
+                        total: data.price
+                    });
+                }
+            });
+        }
+    }, [sessionId]);
+
+    const handleMessageTutor = async () => {
+        const tObj = session.tutor || {};
+        const tutorId = String(tObj?._id || tObj?.id || "");
+        console.log("Attempting to message tutor:", tutorId, tObj);
+        if (tutorId) {
+            setLoading(true);
+            try {
+                await getOrCreateConversation(tutorId);
+                console.log("Chat initialized successfully");
+                navigate("/chat");
+            } catch (err) {
+                console.error("Chat initiation failed:", err);
+                toast.error("Failed to start chat. Please try again.");
+            } finally {
+                setLoading(false);
+            }
+        } else {
+            toast.error("Tutor information missing. Cannot start chat.");
+        }
+    };
 
     const handleCardChange = (e) => {
         let { name, value } = e.target;
@@ -37,6 +77,14 @@ const Payment = () => {
         }
         setLoading(true);
         await new Promise((r) => setTimeout(r, 1800));
+        if (sessionId && sessionId !== "sess-demo") {
+            try {
+                await sessionService.paySession(sessionId);
+                console.log("Session marked as paid");
+            } catch (err) {
+                console.error("Failed to mark session as paid:", err);
+            }
+        }
         setLoading(false);
         setPaid(true);
     };
@@ -55,7 +103,9 @@ const Payment = () => {
                     </div>
                     <div className="space-y-3">
                         <button onClick={() => navigate("/dashboard")} className="btn-primary w-full">Go to Dashboard →</button>
-                        <button onClick={() => navigate("/chat")} className="btn-secondary w-full">Message Tutor</button>
+                        <button onClick={handleMessageTutor} disabled={loading} className="btn-secondary w-full">
+                            {loading ? "Initializing Chat..." : "Message Tutor"}
+                        </button>
                     </div>
                 </div>
             </div>

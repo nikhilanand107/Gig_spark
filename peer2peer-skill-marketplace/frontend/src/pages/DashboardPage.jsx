@@ -9,7 +9,14 @@ const DashboardPage = () => {
     const { user } = useAuth();
     const [sessions, setSessions] = useState([]);
 
-    useEffect(() => { sessionService.getUserSessions().then((data) => setSessions(Array.isArray(data) ? data : [])); }, []);
+    useEffect(() => {
+        const fetchSessions = () => {
+            sessionService.getUserSessions().then((data) => setSessions(Array.isArray(data) ? data : []));
+        };
+        fetchSessions();
+        const interval = setInterval(fetchSessions, 15000); // 15s poll
+        return () => clearInterval(interval);
+    }, []);
 
     const upcomingSessions = sessions.filter((s) => ["pending", "confirmed"].includes(s.status));
     const completedSessions = sessions.filter((s) => s.status === "completed");

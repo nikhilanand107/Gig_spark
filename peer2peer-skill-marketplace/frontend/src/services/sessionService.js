@@ -164,6 +164,15 @@ const sessionService = {
         }
     },
 
+    getSessionById: async (sessionId) => {
+        try {
+            const { data } = await api.get(`/sessions/${sessionId}`);
+            return data?.data || data;
+        } catch {
+            return null;
+        }
+    },
+
     requestSessionCompletion: async (sessionId) => {
         const { data } = await api.patch(`/sessions/${sessionId}/request-completion`);
         return data?.data || data;
@@ -171,6 +180,10 @@ const sessionService = {
 
     confirmSessionCompletion: async (sessionId) => {
         const { data } = await api.patch(`/sessions/${sessionId}/confirm-completion`);
+        return data?.data || data;
+    },
+    paySession: async (sessionId) => {
+        const { data } = await api.patch(`/sessions/${sessionId}/pay`);
         return data?.data || data;
     },
 };
